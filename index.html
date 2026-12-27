@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CG Monitor — Sistem Monitoring Cuci Greasing</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            fleet: {
+              950: '#070d1a',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .live-dot { animation: pulseDot 1.4s infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900 antialiased">
+
+  <!-- Toast / Message Box (No alert()) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white p-6 border-b border-slate-800">
+        <div class="flex items-center gap-3 mb-3">
+          <div class="w-11 h-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-lg shadow-lg">
+            CG
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight">CG Monitor</h1>
+            <p class="text-xs text-slate-400">Sistem Monitoring Cuci Greasing</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-xs bg-slate-800/90 rounded-lg px-3 py-2 border border-slate-700/70">
+          <span class="text-slate-300">Waktu Sistem HP:</span>
+          <span id="loginClock" class="font-semibold text-amber-400 tabular-nums">--</span>
+        </div>
+      </div>
+
+      <form id="loginForm" class="p-6 space-y-5">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Pilih Peran Akses</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-role="operator" class="role-btn py-3 px-3 rounded-xl border-2 border-amber-500 bg-amber-50 text-slate-900 font-semibold text-sm flex flex-col items-center gap-1 transition">
+              <span>Operator / Supir</span>
+              <span class="text-[11px] text-slate-600 font-normal">Proses CG Kamera</span>
+            </button>
+            <button type="button" data-role="pic" class="role-btn py-3 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold text-sm flex flex-col items-center gap-1 hover:border-slate-300 transition">
+              <span>PIC / Pengawas</span>
+              <span class="text-[11px] text-slate-500 font-normal">Monitor & Export</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="pinInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Sandi / PIN Akses</label>
+          <input id="pinInput" type="password" inputmode="numeric" maxlength="12" placeholder="Masukkan sandi/PIN" required
+            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/15 outline-none text-base font-semibold tracking-widest" />
+          <p id="loginError" class="text-xs text-rose-600 font-medium mt-1.5 hidden"></p>
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-lg transition">
+          Masuk ke Sistem
+        </button>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 space-y-1">
+          <p class="font-semibold text-slate-800">Akun Demo (Dapat diubah di Pengaturan PIC):</p>
+          <div class="flex justify-between"><span>Operator / Supir PIN:</span><code class="px-1.5 py-0.5 bg-amber-100 text-amber-900 rounded font-bold">1234</code></div>
+          <div class="flex justify-between"><span>PIC / Pengawas PIN:</span><code class="px-1.5 py-0.5 bg-emerald-100 text-emerald-900 rounded font-bold">9999</code></div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 font-extrabold flex items-center justify-center shrink-0">CG</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="font-bold text-sm sm:text-base truncate">CG Monitor</h1>
+              <span id="roleBadge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">Operator</span>
+            </div>
+            <p id="headerDateTime" class="text-[11px] text-slate-300 truncate tabular-nums">--</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="btnExportExcel" type="button" class="hidden items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+            <span>Export Excel</span>
+          </button>
+          <button id="btnLogout" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+            Keluar
+          </button>
+        </div>
+      </div>
+
+      <!-- PIC Navigation Tabs -->
+      <nav id="picNav" class="hidden bg-slate-950/70 border-t border-slate-800">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1 overflow-x-auto no-scrollbar py-1.5">
+          <button data-tab="dashboard" class="pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 whitespace-nowrap">Monitoring Harian</button>
+          <button data-tab="jadwal" class="pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap">Jadwal Mingguan</button>
+          <button data-tab="master" class="pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap">Master Unit</button>
+          <button data-tab="pengaturan" class="pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap">Pengaturan Sandi</button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+
+      <!-- OPERATOR VIEW -->
+      <section id="operatorView" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">Jadwal Hari Ini (Otomatis HP)</p>
+            <h2 id="opDayTitle" class="text-lg sm:text-xl font-bold text-slate-900">--</h2>
+            <p id="opSubtitle" class="text-xs text-slate-500">Verifikasi 5 indikator wajib menggunakan kamera langsung (album/galeri diblokir).</p>
+          </div>
+          <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs shrink-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 live-dot"></span>
+            <span id="opUnitCount" class="font-semibold text-slate-700">0 Unit</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="opSearch" type="text" placeholder="Cari kode unit atau sektor (misal: HL003, JANGKOS, INFRA)..." class="flex-1 px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm focus:border-slate-900 outline-none" />
+          <select id="opStatusFilter" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-medium focus:border-slate-900 outline-none">
+            <option value="ALL">Semua Status</option>
+            <option value="BELUM">Belum (0/5)</option>
+            <option value="PROSES">Proses (1-4/5)</option>
+            <option value="SELESAI">Selesai (5/5)</option>
+            <option value="REJECT">Perlu Foto Ulang</option>
+          </select>
+        </div>
+
+        <div id="opUnitList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      </section>
+
+      <!-- PIC VIEW: DASHBOARD -->
+      <section id="picDashboard" class="hidden space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase text-slate-500">Total Terjadwal</p>
+            <p id="kpiTotal" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase text-slate-500">Belum (0/5)</p>
+            <p id="kpiBelum" class="text-2xl font-extrabold text-slate-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase text-amber-600">Proses</p>
+            <p id="kpiProses" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase text-emerald-600">Selesai (5/5)</p>
+            <p id="kpiSelesai" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm col-span-2 lg:col-span-1">
+            <p class="text-[11px] font-semibold uppercase text-blue-600">Verified PIC</p>
+            <p id="kpiVerified" class="text-2xl font-extrabold text-blue-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div>
+            <label for="picDateInput" class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Tanggal</label>
+            <input id="picDateInput" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="picDayFilter" class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Jadwal Hari</label>
+            <select id="picDayFilter" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium">
+              <option value="AUTO">Otomatis (Tanggal)</option>
+              <option value="Senin">Senin</option>
+              <option value="Selasa">Selasa</option>
+              <option value="Rabu">Rabu</option>
+              <option value="Kamis">Kamis</option>
+              <option value="Jumat">Jumat</option>
+              <option value="Sabtu">Sabtu</option>
+            </select>
+          </div>
+          <div>
+            <label for="picSectorFilter" class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Sektor</label>
+            <select id="picSectorFilter" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium">
+              <option value="ALL">Semua Sektor</option>
+            </select>
+          </div>
+          <div>
+            <label for="picStatusFilter" class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Status</label>
+            <select id="picStatusFilter" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium">
+              <option value="ALL">Semua Status</option>
+              <option value="BELUM">Belum (0/5)</option>
+              <option value="PROSES">Proses (1-4/5)</option>
+              <option value="SELESAI">Selesai (5/5)</option>
+              <option value="VERIFIED">Verified PIC</option>
+              <option value="REJECT">Foto Ulang</option>
+            </select>
+          </div>
+          <div>
+            <label for="picSearch" class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Cari Unit / Sektor</label>
+            <input id="picSearch" type="text" placeholder="HL003, INFRA..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-slate-900 text-slate-200 text-xs uppercase tracking-wider">
+                  <th class="py-3.5 px-4">Unit</th>
+                  <th class="py-3.5 px-4">Sektor</th>
+                  <th class="py-3.5 px-4">Progres CG</th>
+                  <th class="py-3.5 px-4">Status PIC</th>
+                  <th class="py-3.5 px-4">Update Terakhir</th>
+                  <th class="py-3.5 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="picTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIC VIEW: JADWAL MINGGUAN -->
+      <section id="picJadwal" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Jadwal CG Berulang Mingguan (Senin – Sabtu)</h2>
+              <p class="text-xs text-slate-500">Minggu = Libur / Tidak ada jadwal CG rutin. Data mengikuti siklus mingguan otomatis.</p>
+            </div>
+            <div id="scheduleDayButtons" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div id="scheduleGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5"></div>
+        </div>
+      </section>
+
+      <!-- PIC VIEW: MASTER UNIT -->
+      <section id="picMaster" class="hidden max-w-2xl">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-base font-bold text-slate-900">Tambah Unit ke Jadwal Mingguan</h2>
+          <form id="addUnitForm" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="newUnitDay" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+              <option>Senin</option><option>Selasa</option><option>Rabu</option>
+              <option>Kamis</option><option>Jumat</option><option>Sabtu</option>
+            </select>
+            <input id="newUnitCode" type="text" placeholder="Kode (cth: HL099)" required class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm uppercase" />
+            <input id="newUnitSector" type="text" placeholder="Sektor (cth: INFRA)" required class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm uppercase" />
+            <button type="submit" class="sm:col-span-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Simpan Unit ke Jadwal</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- PIC VIEW: PENGATURAN SANDI -->
+      <section id="picPengaturan" class="hidden max-w-xl">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-base font-bold text-slate-900">Pengaturan Sandi / PIN Akses</h2>
+          <form id="pinSettingsForm" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">PIN Baru Operator / Supir</label>
+              <input id="newOpPin" type="text" inputmode="numeric" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">PIN Baru PIC / Pengawas</label>
+              <input id="newPicPin" type="text" inputmode="numeric" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold" />
+            </div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Simpan Perubahan PIN</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: CG INSPECTION (OPERATOR) & DETAIL VERIFICATION (PIC) -->
+  <div id="cgModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-3xl max-h-[94vh] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 id="modalUnitTitle" class="text-lg font-extrabold">--</h3>
+            <span id="modalSectorBadge" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">--</span>
+          </div>
+          <p id="modalMeta" class="text-xs text-slate-300">--</p>
+        </div>
+        <button id="btnCloseModal" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="modalIndicators" class="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1 bg-slate-50"></div>
+
+      <div id="modalPicFooter" class="hidden bg-white border-t border-slate-200 p-4 flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center">
+        <input id="picNoteInput" type="text" placeholder="Catatan verifikasi PIC (opsional / alasan reject)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+        <div class="flex gap-2">
+          <button id="btnRejectUnit" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Reject (Foto Ulang)</button>
+          <button id="btnApproveUnit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Approve / Verified</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LIVE CAMERA CAPTURE (NO GALLERY/ALBUM) -->
+  <div id="cameraModal" class="hidden fixed inset-0 z-[60] bg-slate-950 flex flex-col">
+    <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+      <div>
+        <p id="camIndicatorTitle" class="text-sm font-bold text-amber-400">Kamera Langsung CG</p>
+        <p class="text-[11px] text-slate-300">Wajib foto langsung kamera — pemilihan album/galeri dinonaktifkan</p>
+      </div>
+      <button id="btnCloseCamera" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold">Tutup</button>
+    </div>
+
+    <div class="flex-1 relative flex items-center justify-center bg-black overflow-hidden">
+      <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      <div id="cameraFallbackBox" class="hidden max-w-md mx-4 bg-slate-900/95 border border-amber-500/40 rounded-2xl p-5 text-white space-y-3 text-center">
+        <p class="text-sm font-bold text-amber-400">Kamera Perangkat Tidak Terdeteksi / Diblokir</p>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Browser atau perangkat ini menolak akses <code>getUserMedia</code>. Upload dari album/galeri tetap <strong>tidak diizinkan</strong>. Gunakan kamera darurat ter-watermark di bawah untuk simulasi lapangan.
+        </p>
+        <button id="btnEmergencyCapture" type="button" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+          Ambil Foto Darurat (Watermark Otomatis)
+        </button>
+      </div>
+      <div class="absolute bottom-3 left-3 right-3 pointer-events-none flex justify-between items-end text-[11px] text-amber-300 bg-black/55 px-3 py-2 rounded-xl backdrop-blur-xs">
+        <span id="camWatermarkPreview" class="font-mono">--</span>
+        <span class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold uppercase text-[10px]">LIVE CAM</span>
+      </div>
+    </div>
+
+    <div class="p-4 bg-slate-900 flex items-center justify-center gap-4">
+      <button id="btnCapturePhoto" type="button" class="px-8 py-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-xl active:scale-95 transition">
+        Jepret & Pasang Watermark
+      </button>
+    </div>
+  </div>
+
+  <canvas id="captureCanvas" class="hidden"></canvas>
+
+  <script>
+    // =========================================================================
+    // 1. KONSTANTA & DATA JADWAL MINGGUAN (SENIN - SABTU)
+    // =========================================================================
+    const INDICATORS = [
+      { key: 'cuci_unit', label: '1. Cuci unit' },
+      { key: 'greasing', label: '2. Greasing' },
+      { key: 'kuras_separator', label: '3. Kuras air separator' },
+      { key: 'air_cleaner', label: '4. Bersihkan air cleaner' },
+      { key: 'tekanan_ban', label: '5. Cek tekanan ban' }
+    ];
+
+    const DAYS_ORDER = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+    const RAW_SCHEDULE = {
+      Kamis: [
+        ['HL003','JANGKOS'],['HL004','JANGKOS'],['HL006','JANGKOS'],['HL008','JANGKOS'],['HL011','JANGKOS'],
+        ['HL016','OD'],['HL022','OA'],['HL023','OD'],['HL024','OC'],['HL032','ON'],['HL034','OK'],['HL040','OH'],
+        ['DT060','UMUM'],['DT063','INFRA'],['DT077','INFRA'],['DT081','INFRA'],['DT089','INFRA'],['DT113','PLASMA'],
+        ['TT004','OB'],['PK002','MILL'],['FT020','OB'],['FT024','OH'],['FS028','JANGKOS'],['BIN079','JANGKOS'],['BIN080','JANGKOS']
+      ],
+      Jumat: [
+        ['HL027','OB'],['HL029','OI'],['HL030','OG'],['HL036','INFRA'],['HL041','OH'],['HL042','OL'],['HL046','INFRA'],['HL047','JANGKOS'],
+        ['DT065','INFRA'],['DT075','INFRA'],['DT083','INFRA'],['DT092','INFRA'],['DT100','INFRA'],['DT101','INFRA'],['DT108','INFRA'],
+        ['SL001','INFRA'],['BS002','ANGKUTAN'],['BS004','ANGKUTAN'],['BS005','ANGKUTAN'],['TT003','RAYON2'],
+        ['FT021','OD'],['FT023','OM'],['FS020','OG']
+      ],
+      Sabtu: [
+        ['BS003','BIS SEKOLAH'],['BS006','BIS SEKOLAH'],
+        ['EXA003','INFRA'],['EXA005','INFRA'],['EXA006','INFRA'],['EXA007','INFRA'],['EXA008','INFRA'],['EXA009','INFRA'],
+        ['EXA010','INFRA'],['EXA011','INFRA'],['EXA012','INFRA'],['EXA014','INFRA'],['EXA015','INFRA'],['EXA016','INFRA'],
+        ['EXA017','INFRA'],['EXA018','INFRA'],['DZ003','INFRA'],['DZ004','INFRA'],['GD001','INFRA'],['GD006','INFRA'],
+        ['GD007','INFRA'],['GD008','INFRA'],['VC001','INFRA'],['VC003','INFRA'],['VC004','INFRA'],['VC005','INFRA'],
+        ['VC006','INFRA'],['VC007','INFRA']
+      ],
+      Senin: [
+        ['HL013','JANGKOS'],['HL014','JANGKOS'],['HL018','OF'],['HL019','OI'],['HL025','OG'],['HL031','OL'],['HL037','INFRA'],
+        ['DT058','INFRA'],['DT061','INFRA'],['DT066','INFRA'],['DT067','INFRA'],['DT068','INFRA'],['DT073','INFRA'],['DT076','INFRA'],
+        ['DT080','INFRA'],['DT088','INFRA'],['DT104','INFRA'],['DT106','INFRA'],['TT001','RAYON 2'],['TT006','TANGKI CPO'],
+        ['TT007','TANGKI CPO'],['FS012','OF'],['FS025','OJ'],['BIN087','JANGKOS'],['BIN088','JANGKOS']
+      ],
+      Selasa: [
+        ['HL001','JANGKOS'],['HL005','JANGKOS'],['HL012','JANGKOS'],['HL017','UMUM'],['HL020','LC'],['HL026','OE'],
+        ['HL039','INFRA'],['HL043','OJ'],['DT074','INFRA'],['DT078','INFRA'],['DT082','INFRA'],['DT087','INFRA'],['DT091','INFRA'],
+        ['DT094','INFRA'],['DT096','INFRA'],['DT103','LC'],['DT110','INFRA'],['DT112','RND'],['TT002','RAYON 3'],
+        ['TT008','TANGKI CPO'],['TT009','TANGKI CPO'],['FT018','ON'],['FT026','OG'],['FS026','JANGKOS'],['FS019','OE'],
+        ['BIN080','JANGKOS'],['BIN081','JANGKOS']
+      ],
+      Rabu: [
+        ['HL002','JANGKOS'],['HL007','JANGKOS'],['HL009','JANGKOS'],['HL010','OM'],['HL021','OB'],['HL028','OA'],
+        ['HL033','OK'],['HL038','INFRA'],['HL044','OK'],['DT028','UMUM'],['DT112','RND'],['DT057','INFRA'],['DT062','INFRA'],
+        ['DT079','INFRA'],['DT098','OM'],['DT102','ON'],['DT105','INFRA'],['DT109','PLASMA'],['DT111','INFRA'],
+        ['TT005','DAMKAR'],['TT010','TANGKI CPO'],['TT011','TANGKI CPO'],['FT019','OC'],['FT025','OJ'],['FS027','JANGKOS'],
+        ['FT022','OM'],['BIN077','JANGKOS'],['BIN074','JANGKOS']
+      ]
+    };
+
+    const STORAGE_KEYS = {
+      schedule: 'cg_monitor_v2_schedule',
+      records: 'cg_monitor_v2_records',
+      pins: 'cg_monitor_v2_pins'
+    };
+
+    // =========================================================================
+    // 2. STATE & STORAGE HELPERS
+    // =========================================================================
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {
+        showToast('Penyimpanan penuh: foto lama mungkin perlu dibersihkan.', 'error');
+      }
+    }
+
+    function dedupeSchedule(raw) {
+      const out = {};
+      for (const day of DAYS_ORDER) {
+        const seen = new Set();
+        out[day] = (raw[day] || []).filter(([code]) => {
+          const k = code.trim().toUpperCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        }).map(([code, sector]) => ({ code: code.trim().toUpperCase(), sector: sector.trim().toUpperCase() }));
+      }
+      return out;
+    }
+
+    let state = {
+      role: null,
+      schedule: loadJSON(STORAGE_KEYS.schedule, dedupeSchedule(RAW_SCHEDULE)),
+      records: loadJSON(STORAGE_KEYS.records, {}),
+      pins: loadJSON(STORAGE_KEYS.pins, { operator: '1234', pic: '9999' }),
+      activeModal: { dateKey: null, dayName: null, unit: null, mode: 'operator' },
+      cameraTarget: { indicatorKey: null, indicatorLabel: null },
+      cameraStream: null,
+      selectedScheduleDay: 'Senin'
+    };
+
+    function showToast(msg, type = 'info') {
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-500',
+        error: 'bg-rose-700 text-white border-rose-500'
+      };
+      el.className = `pointer-events-auto border px-4 py-3 rounded-xl shadow-xl text-xs font-semibold ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function getSystemDateInfo(dateObj = new Date()) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      const dateKey = `${y}-${m}-${d}`;
+      const dayMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const dayName = dayMap[dateObj.getDay()];
+      const formatted = dateObj.toLocaleString('id-ID', {
+        weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+      return { dateKey, dayName, formatted };
+    }
+
+    function getRecord(dateKey, code) {
+      const key = `${dateKey}__${code}`;
+      return state.records[key] || {
+        dateKey,
+        code,
+        indicators: {},
+        picStatus: 'PENDING',
+        picNote: '',
+        updatedAt: null
+      };
+    }
+
+    function saveRecord(rec) {
+      rec.updatedAt = new Date().toISOString();
+      state.records[`${rec.dateKey}__${rec.code}`] = rec;
+      saveJSON(STORAGE_KEYS.records, state.records);
+    }
+
+    function getProgressCount(rec) {
+      return INDICATORS.filter(ind => rec.indicators?.[ind.key]?.photo).length;
+    }
+
+    function getUnitStatusBadge(rec) {
+      if (rec.picStatus === 'VERIFIED') return { label: 'Verified PIC', cls: 'bg-blue-100 text-blue-800 border-blue-200' };
+      if (rec.picStatus === 'REJECTED') return { label: 'Foto Ulang', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
+      const cnt = getProgressCount(rec);
+      if (cnt === 0) return { label: 'Belum (0/5)', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+      if (cnt < 5) return { label: `Proses (${cnt}/5)`, cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+      return { label: 'Selesai (5/5)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+    }
+
+    // =========================================================================
+    // 3. EXPORT EXCEL (.XLSX + FALLBACK CSV)
+    // =========================================================================
+    function buildExportRows() {
+      const dateKey = document.getElementById('picDateInput')?.value || getSystemDateInfo(new Date()).dateKey;
+      const dayName = getPicEffectiveDay();
+      const sectorFilter = document.getElementById('picSectorFilter')?.value || 'ALL';
+      const statusFilter = document.getElementById('picStatusFilter')?.value || 'ALL';
+      const q = (document.getElementById('picSearch')?.value || '').trim().toLowerCase();
+
+      const units = dayName === 'Minggu' ? [] : (state.schedule[dayName] || []);
+      const filtered = units.filter(u => {
+        const rec = getRecord(dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        if (sectorFilter !== 'ALL' && u.sector !== sectorFilter) return false;
+        if (statusFilter === 'BELUM' && cnt !== 0) return false;
+        if (statusFilter === 'PROSES' && (cnt === 0 || cnt === 5)) return false;
+        if (statusFilter === 'SELESAI' && cnt !== 5) return false;
+        if (statusFilter === 'VERIFIED' && rec.picStatus !== 'VERIFIED') return false;
+        if (statusFilter === 'REJECT' && rec.picStatus !== 'REJECTED') return false;
+        if (q && !u.code.toLowerCase().includes(q) && !u.sector.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const rows = filtered.map((u, idx) => {
+        const rec = getRecord(dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        const statusLabel = getUnitStatusBadge(rec).label;
+        const row = {
+          No: idx + 1,
+          Tanggal: dateKey,
+          Hari: dayName,
+          Unit: u.code,
+          Sektor: u.sector,
+          Progres: `${cnt}/5`,
+          Status_PIC: statusLabel,
+          Catatan_PIC: rec.picNote || '',
+          Update_Terakhir: rec.updatedAt ? new Date(rec.updatedAt).toLocaleString('id-ID') : '-'
+        };
+
+        INDICATORS.forEach(ind => {
+          const item = rec.indicators?.[ind.key] || {};
+          row[`Foto_${ind.key}`] = item.photo ? 'ADA' : 'BELUM';
+          row[`Ket_${ind.key}`] = item.note || '';
+          row[`Waktu_${ind.key}`] = item.capturedAt || '';
+        });
+
+        return row;
+      });
+
+      return { rows, dateKey, dayName };
+    }
+
+    function downloadCsvFallback(rows, filename) {
+      if (!rows.length) return;
+      const headers = Object.keys(rows[0]);
+      const escapeCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [
+        headers.map(escapeCsv).join(','),
+        ...rows.map(r => headers.map(h => escapeCsv(r[h])).join(','))
+      ].join('\r\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename.replace(/\.xlsx$/i, '.csv');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportToExcel() {
+      if (state.role !== 'pic') {
+        return showToast('Export Excel hanya tersedia untuk PIC.', 'error');
+      }
+      const { rows, dateKey, dayName } = buildExportRows();
+      if (rows.length === 0) {
+        return showToast('Tidak ada data unit untuk di-export pada filter saat ini.', 'error');
+      }
+
+      const filename = `CG_Monitor_${dateKey}_${dayName}.xlsx`;
+      try {
+        if (typeof XLSX === 'undefined' || !XLSX.utils) {
+          downloadCsvFallback(rows, filename);
+          return showToast('Library XLSX tidak termuat; file diunduh sebagai CSV (bisa dibuka di Excel).', 'info');
+        }
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Rekap_CG');
+        XLSX.writeFile(wb, filename);
+        showToast(`Berhasil mengunduh ${filename}.`, 'success');
+      } catch (err) {
+        downloadCsvFallback(rows, filename);
+        showToast('Export XLSX gagal; fallback CSV berhasil diunduh.', 'info');
+      }
+    }
+
+    document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
+
+    // =========================================================================
+    // 4. OPERATOR VIEW
+    // =========================================================================
+    function renderOperatorView() {
+      const info = getSystemDateInfo(new Date());
+      document.getElementById('opDayTitle').textContent = `${info.dayName}, ${info.dateKey}`;
+
+      const listEl = document.getElementById('opUnitList');
+      if (info.dayName === 'Minggu') {
+        document.getElementById('opUnitCount').textContent = 'Libur';
+        listEl.innerHTML = `
+          <div class="col-span-full bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
+            <p class="text-lg font-bold text-slate-800">Hari Minggu — Libur CG Rutin</p>
+            <p class="text-xs text-slate-500">Tidak ada jadwal Cuci Greasing mingguan pada hari Minggu.</p>
+          </div>`;
+        return;
+      }
+
+      const units = state.schedule[info.dayName] || [];
+      const q = document.getElementById('opSearch').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('opStatusFilter').value;
+
+      const filtered = units.filter(u => {
+        const rec = getRecord(info.dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        const matchQ = !q || u.code.toLowerCase().includes(q) || u.sector.toLowerCase().includes(q);
+        let matchS = true;
+        if (statusFilter === 'BELUM') matchS = cnt === 0;
+        if (statusFilter === 'PROSES') matchS = cnt > 0 && cnt < 5;
+        if (statusFilter === 'SELESAI') matchS = cnt === 5;
+        if (statusFilter === 'REJECT') matchS = rec.picStatus === 'REJECTED';
+        return matchQ && matchS;
+      });
+
+      document.getElementById('opUnitCount').textContent = `${filtered.length} / ${units.length} Unit`;
+
+      listEl.innerHTML = filtered.map(u => {
+        const rec = getRecord(info.dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        const pct = Math.round((cnt / 5) * 100);
+        const badge = getUnitStatusBadge(rec);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3 hover:border-amber-400 transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-base font-extrabold text-slate-900">${escapeHtml(u.code)}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${escapeHtml(u.sector)}</span>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${badge.cls}">${badge.label}</span>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold text-slate-500 mb-1">
+                <span>Progres 5 Indikator</span>
+                <span>${cnt}/5 (${pct}%)</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full ${cnt === 5 ? 'bg-emerald-500' : 'bg-amber-500'} transition-all" style="width:${pct}%"></div>
+              </div>
+            </div>
+
+            <button onclick="openCgModal('${info.dateKey}','${info.dayName}','${escapeHtml(u.code)}','${escapeHtml(u.sector)}','operator')"
+              class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+              ${cnt === 0 ? 'Mulai Proses CG' : 'Lanjutkan / Cek CG'}
+            </button>
+          </div>`;
+      }).join('');
+    }
+
+    document.getElementById('opSearch').addEventListener('input', renderOperatorView);
+    document.getElementById('opStatusFilter').addEventListener('change', renderOperatorView);
+
+    // =========================================================================
+    // 5. MODAL CG (OPERATOR & PIC) + LIVE CAMERA + WATERMARK
+    // =========================================================================
+    window.openCgModal = function(dateKey, dayName, code, sector, mode) {
+      state.activeModal = { dateKey, dayName, unit: { code, sector }, mode };
+      const rec = getRecord(dateKey, code);
+
+      document.getElementById('modalUnitTitle').textContent = code;
+      document.getElementById('modalSectorBadge').textContent = sector;
+      document.getElementById('modalMeta').textContent = `${dayName}, ${dateKey}`;
+
+      const footer = document.getElementById('modalPicFooter');
+      if (mode === 'pic') {
+        footer.classList.remove('hidden');
+        document.getElementById('picNoteInput').value = rec.picNote || '';
+      } else {
+        footer.classList.add('hidden');
+      }
+
+      renderModalIndicators();
+      document.getElementById('cgModal').classList.remove('hidden');
+    };
+
+    function renderModalIndicators() {
+      const { dateKey, unit, mode } = state.activeModal;
+      const rec = getRecord(dateKey, unit.code);
+      const container = document.getElementById('modalIndicators');
+
+      container.innerHTML = INDICATORS.map(ind => {
+        const item = rec.indicators?.[ind.key] || { photo: null, note: '', capturedAt: null, source: null };
+        const hasPhoto = Boolean(item.photo);
+        return `
+          <div class="bg-white rounded-2xl border ${hasPhoto ? 'border-emerald-300' : 'border-slate-200'} p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold text-sm text-slate-900">${ind.label}</h4>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${hasPhoto ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">
+                ${hasPhoto ? 'Foto Terverifikasi' : 'Belum Foto'}
+              </span>
+            </div>
+
+            ${hasPhoto ? `
+              <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
+                <img src="${item.photo}" alt="${ind.label}" class="w-full max-h-60 object-contain mx-auto" />
+              </div>
+              <p class="text-[11px] text-slate-500">Diambil: ${escapeHtml(item.capturedAt || '-')} • Sumber: ${escapeHtml(item.source || 'LIVE_CAMERA')}</p>
+            ` : ''}
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              ${mode === 'operator' ? `
+                <button type="button" onclick="startCameraForIndicator('${ind.key}','${escapeHtml(ind.label)}')"
+                  class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0">
+                  ${hasPhoto ? 'Foto Ulang (Kamera)' : 'Buka Kamera'}
+                </button>
+              ` : ''}
+              <input type="text" data-ind-note="${ind.key}" value="${escapeHtml(item.note || '')}"
+                ${mode === 'pic' ? 'readonly' : ''}
+                placeholder="Keterangan indikator (tekanan PSI, kondisi grease, dll)..."
+                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-slate-50 focus:bg-white outline-none" />
+            </div>
+          </div>`;
+      }).join('');
+
+      if (mode === 'operator') {
+        container.querySelectorAll('[data-ind-note]').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            const k = e.target.dataset.indNote;
+            const current = getRecord(dateKey, unit.code);
+            current.indicators[k] = current.indicators[k] || {};
+            current.indicators[k].note = e.target.value.trim();
+            saveRecord(current);
+          });
+        });
+      }
+    }
+
+    document.getElementById('btnCloseModal').addEventListener('click', () => {
+      document.getElementById('cgModal').classList.add('hidden');
+      if (state.role === 'operator') renderOperatorView();
+      if (state.role === 'pic') renderPicDashboard();
+    });
+
+    // Camera Logic (getUserMedia + Watermark Canvas, NO Album/Gallery)
+    window.startCameraForIndicator = async function(indicatorKey, indicatorLabel) {
+      state.cameraTarget = { indicatorKey, indicatorLabel };
+      const { unit } = state.activeModal;
+      const nowStr = getSystemDateInfo(new Date()).formatted;
+
+      document.getElementById('camIndicatorTitle').textContent = `${unit.code} • ${indicatorLabel}`;
+      document.getElementById('camWatermarkPreview').textContent = `${unit.code} | ${nowStr}`;
+      document.getElementById('cameraFallbackBox').classList.add('hidden');
+      document.getElementById('cameraModal').classList.remove('hidden');
+
+      stopCamera();
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('NO_MEDIA');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        state.cameraStream = stream;
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = stream;
+      } catch (err) {
+        document.getElementById('cameraFallbackBox').classList.remove('hidden');
+      }
+    };
+
+    function stopCamera() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach(t => t.stop());
+        state.cameraStream = null;
+      }
+    }
+
+    document.getElementById('btnCloseCamera').addEventListener('click', () => {
+      stopCamera();
+      document.getElementById('cameraModal').classList.add('hidden');
+    });
+
+    function commitCapturedPhoto(canvas, sourceTag) {
+      const { dateKey, unit } = state.activeModal;
+      const { indicatorKey } = state.cameraTarget;
+      const nowInfo = getSystemDateInfo(new Date());
+
+      const ctx = canvas.getContext('2d');
+      const barH = Math.max(76, Math.round(canvas.height * 0.14));
+      ctx.fillStyle = 'rgba(7, 13, 26, 0.82)';
+      ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = `bold ${Math.max(16, Math.round(barH * 0.25))}px Inter, sans-serif`;
+      ctx.fillText(`CG MONITOR • ${unit.code} (${unit.sector}) • ${sourceTag}`, 18, canvas.height - barH + 28);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `${Math.max(14, Math.round(barH * 0.21))}px Inter, sans-serif`;
+      ctx.fillText(`${nowInfo.formatted}`, 18, canvas.height - barH + 56);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      const rec = getRecord(dateKey, unit.code);
+      rec.picStatus = 'PENDING';
+      const existingNote = document.querySelector(`[data-ind-note="${indicatorKey}"]`)?.value?.trim() || rec.indicators[indicatorKey]?.note || '';
+      rec.indicators[indicatorKey] = {
+        photo: dataUrl,
+        note: existingNote,
+        capturedAt: nowInfo.formatted,
+        source: sourceTag
+      };
+      saveRecord(rec);
+
+      stopCamera();
+      document.getElementById('cameraModal').classList.add('hidden');
+      document.getElementById('modalMeta').textContent = `${state.activeModal.dayName}, ${dateKey}`;
+      renderModalIndicators();
+      showToast('Foto kamera tersimpan dengan watermark otomatis.', 'success');
+    }
+
+    document.getElementById('btnCapturePhoto').addEventListener('click', () => {
+      const video = document.getElementById('cameraVideo');
+      const canvas = document.getElementById('captureCanvas');
+      if (!video.videoWidth || !video.videoHeight) {
+        return document.getElementById('cameraFallbackBox').classList.remove('hidden');
+      }
+      const maxW = 960;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      commitCapturedPhoto(canvas, 'LIVE_CAMERA');
+    });
+
+    document.getElementById('btnEmergencyCapture').addEventListener('click', () => {
+      const canvas = document.getElementById('captureCanvas');
+      canvas.width = 800;
+      canvas.height = 500;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 800, 500);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#334155');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 800, 500);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.fillText('BUKTI KAMERA DARURAT LAPANGAN', 40, 190);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '18px Inter, sans-serif';
+      ctx.fillText(state.cameraTarget.indicatorLabel || 'Indikator CG', 40, 235);
+      commitCapturedPhoto(canvas, 'EMERGENCY_CAM');
+    });
+
+    // =========================================================================
+    // 6. PIC VIEW: DASHBOARD, VERIFICATION, JADWAL, MASTER, PIN
+    // =========================================================================
+    function hideAllPicSections() {
+      ['picDashboard', 'picJadwal', 'picMaster', 'picPengaturan'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+    }
+
+    function switchPicTab(tab) {
+      hideAllPicSections();
+      document.querySelectorAll('.pic-tab').forEach(b => {
+        const active = b.dataset.tab === tab;
+        b.className = active
+          ? 'pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 whitespace-nowrap'
+          : 'pic-tab px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap';
+      });
+      if (tab === 'dashboard') {
+        document.getElementById('picDashboard').classList.remove('hidden');
+        initPicDateIfEmpty();
+        populateSectorFilter();
+        renderPicDashboard();
+      } else if (tab === 'jadwal') {
+        document.getElementById('picJadwal').classList.remove('hidden');
+        renderScheduleTab();
+      } else if (tab === 'master') {
+        document.getElementById('picMaster').classList.remove('hidden');
+        renderMasterTab();
+      } else if (tab === 'pengaturan') {
+        document.getElementById('picPengaturan').classList.remove('hidden');
+        document.getElementById('newOpPin').value = state.pins.operator;
+        document.getElementById('newPicPin').value = state.pins.pic;
+      }
+    }
+
+    document.querySelectorAll('.pic-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchPicTab(btn.dataset.tab));
+    });
+
+    function initPicDateIfEmpty() {
+      const inp = document.getElementById('picDateInput');
+      if (!inp.value) inp.value = getSystemDateInfo(new Date()).dateKey;
+    }
+
+    function populateSectorFilter() {
+      const sectors = new Set();
+      DAYS_ORDER.forEach(d => (state.schedule[d] || []).forEach(u => sectors.add(u.sector)));
+      const sel = document.getElementById('picSectorFilter');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="ALL">Semua Sektor</option>' +
+        Array.from(sectors).sort().map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (Array.from(sectors).includes(cur)) sel.value = cur;
+    }
+
+    function getPicEffectiveDay() {
+      const dayFilter = document.getElementById('picDayFilter').value;
+      if (dayFilter !== 'AUTO') return dayFilter;
+      const dateVal = document.getElementById('picDateInput').value || getSystemDateInfo(new Date()).dateKey;
+      const [y, m, d] = dateVal.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return getSystemDateInfo(dt).dayName;
+    }
+
+    function renderPicDashboard() {
+      const dateKey = document.getElementById('picDateInput').value || getSystemDateInfo(new Date()).dateKey;
+      const dayName = getPicEffectiveDay();
+      const sectorFilter = document.getElementById('picSectorFilter').value;
+      const statusFilter = document.getElementById('picStatusFilter').value;
+      const q = document.getElementById('picSearch').value.trim().toLowerCase();
+
+      const units = dayName === 'Minggu' ? [] : (state.schedule[dayName] || []);
+
+      let total = units.length, belum = 0, proses = 0, selesai = 0, verified = 0;
+      units.forEach(u => {
+        const rec = getRecord(dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        if (cnt === 0) belum++;
+        else if (cnt < 5) proses++;
+        else selesai++;
+        if (rec.picStatus === 'VERIFIED') verified++;
+      });
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiBelum').textContent = belum;
+      document.getElementById('kpiProses').textContent = proses;
+      document.getElementById('kpiSelesai').textContent = selesai;
+      document.getElementById('kpiVerified').textContent = verified;
+
+      const filtered = units.filter(u => {
+        const rec = getRecord(dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        if (sectorFilter !== 'ALL' && u.sector !== sectorFilter) return false;
+        if (statusFilter === 'BELUM' && cnt !== 0) return false;
+        if (statusFilter === 'PROSES' && (cnt === 0 || cnt === 5)) return false;
+        if (statusFilter === 'SELESAI' && cnt !== 5) return false;
+        if (statusFilter === 'VERIFIED' && rec.picStatus !== 'VERIFIED') return false;
+        if (statusFilter === 'REJECT' && rec.picStatus !== 'REJECTED') return false;
+        if (q && !u.code.toLowerCase().includes(q) && !u.sector.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('picTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500 text-xs">${dayName === 'Minggu' ? 'Hari Minggu libur jadwal CG rutin.' : 'Tidak ada unit yang cocok dengan filter.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(u => {
+        const rec = getRecord(dateKey, u.code);
+        const cnt = getProgressCount(rec);
+        const badge = getUnitStatusBadge(rec);
+        const upd = rec.updatedAt ? new Date(rec.updatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-extrabold text-slate-900">${escapeHtml(u.code)}</td>
+            <td class="py-3 px-4 text-xs font-semibold text-slate-600">${escapeHtml(u.sector)}</td>
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2">
+                <div class="w-20 h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full ${cnt === 5 ? 'bg-emerald-500' : 'bg-amber-500'}" style="width:${cnt * 20}%"></div>
+                </div>
+                <span class="text-xs font-bold text-slate-700">${cnt}/5</span>
+              </div>
+            </td>
+            <td class="py-3 px-4"><span class="text-[11px] font-bold px-2.5 py-1 rounded-full border ${badge.cls}">${badge.label}</span></td>
+            <td class="py-3 px-4 text-xs text-slate-500 tabular-nums">${upd}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="openCgModal('${dateKey}','${dayName}','${escapeHtml(u.code)}','${escapeHtml(u.sector)}','pic')"
+                class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                Periksa Foto
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    ['picDateInput', 'picDayFilter', 'picSectorFilter', 'picStatusFilter', 'picSearch'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderPicDashboard);
+      el.addEventListener('change', renderPicDashboard);
+    });
+
+    document.getElementById('btnApproveUnit').addEventListener('click', () => {
+      const { dateKey, unit } = state.activeModal;
+      const rec = getRecord(dateKey, unit.code);
+      rec.picStatus = 'VERIFIED';
+      rec.picNote = document.getElementById('picNoteInput').value.trim();
+      saveRecord(rec);
+      showToast(`Unit ${unit.code} di-approve (VERIFIED).`, 'success');
+      renderPicDashboard();
+    });
+
+    document.getElementById('btnRejectUnit').addEventListener('click', () => {
+      const { dateKey, unit } = state.activeModal;
+      const rec = getRecord(dateKey, unit.code);
+      rec.picStatus = 'REJECTED';
+      rec.picNote = document.getElementById('picNoteInput').value.trim() || 'Foto kurang jelas, harap ambil ulang.';
+      saveRecord(rec);
+      showToast(`Unit ${unit.code} ditolak (minta foto ulang).`, 'error');
+      renderPicDashboard();
+    });
+
+    // Schedule Tab
+    function renderScheduleTab() {
+      const btnWrap = document.getElementById('scheduleDayButtons');
+      btnWrap.innerHTML = DAYS_ORDER.map(d => `
+        <button onclick="selectScheduleDay('${d}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${d === state.selectedScheduleDay ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${d}</button>
+      `).join('');
+
+      const units = state.schedule[state.selectedScheduleDay] || [];
+      document.getElementById('scheduleGrid').innerHTML = units.map(u => `
+        <div class="border border-slate-200 rounded-xl p-3 bg-slate-50 flex items-center justify-between">
+          <div>
+            <p class="text-sm font-extrabold text-slate-900">${escapeHtml(u.code)}</p>
+            <p class="text-[11px] font-semibold text-slate-500">${escapeHtml(u.sector)}</p>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${state.selectedScheduleDay}</span>
+        </div>
+      `).join('');
+    }
+
+    window.selectScheduleDay = function(day) {
+      state.selectedScheduleDay = day;
+      renderScheduleTab();
+    };
+
+    // Master Tab
+    function renderMasterTab() {}
+
+    document.getElementById('addUnitForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const day = document.getElementById('newUnitDay').value;
+      const code = document.getElementById('newUnitCode').value.trim().toUpperCase();
+      const sector = document.getElementById('newUnitSector').value.trim().toUpperCase();
+      if (!code || !sector) return;
+      state.schedule[day] = state.schedule[day] || [];
+      if (!state.schedule[day].some(u => u.code === code)) {
+        state.schedule[day].push({ code, sector });
+        saveJSON(STORAGE_KEYS.schedule, state.schedule);
+        showToast(`Unit ${code} (${sector}) ditambahkan ke hari ${day}.`, 'success');
+      } else {
+        showToast(`Unit ${code} sudah ada di hari ${day}.`, 'error');
+      }
+      document.getElementById('newUnitCode').value = '';
+      document.getElementById('newUnitSector').value = '';
+    });
+
+    // PIN Settings
+    document.getElementById('pinSettingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const opPin = document.getElementById('newOpPin').value.trim();
+      const picPin = document.getElementById('newPicPin').value.trim();
+      if (opPin.length < 4 || picPin.length < 4) return showToast('PIN minimal 4 karakter.', 'error');
+      state.pins = { operator: opPin, pic: picPin };
+      saveJSON(STORAGE_KEYS.pins, state.pins);
+      showToast('Sandi / PIN berhasil diperbarui.', 'success');
+    });
+
+    // =========================================================================
+    // 7. AUTH, CLOCK & INITIALIZATION
+    // =========================================================================
+    let selectedRole = 'operator';
+
+    function updateClocks() {
+      const nowStr = getSystemDateInfo(new Date()).formatted;
+      const loginClock = document.getElementById('loginClock');
+      const headerClock = document.getElementById('headerDateTime');
+      if (loginClock) loginClock.textContent = nowStr;
+      if (headerClock) headerClock.textContent = nowStr;
+    }
+
+    document.querySelectorAll('.role-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedRole = btn.dataset.role;
+        document.querySelectorAll('.role-btn').forEach(b => {
+          const isSelected = b.dataset.role === selectedRole;
+          b.className = isSelected
+            ? 'role-btn py-3 px-3 rounded-xl border-2 border-amber-500 bg-amber-50 text-slate-900 font-semibold text-sm flex flex-col items-center gap-1 transition'
+            : 'role-btn py-3 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold text-sm flex flex-col items-center gap-1 hover:border-slate-300 transition';
+        });
+        document.getElementById('loginError').classList.add('hidden');
+      });
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pin = document.getElementById('pinInput').value.trim();
+      const errEl = document.getElementById('loginError');
+      const expectedPin = selectedRole === 'pic' ? state.pins.pic : state.pins.operator;
+
+      if (pin !== expectedPin) {
+        errEl.textContent = 'Sandi / PIN tidak sesuai untuk peran yang dipilih.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      state.role = selectedRole;
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+
+      const roleBadge = document.getElementById('roleBadge');
+      const exportBtn = document.getElementById('btnExportExcel');
+      const picNav = document.getElementById('picNav');
+      const operatorView = document.getElementById('operatorView');
+
+      if (state.role === 'pic') {
+        roleBadge.textContent = 'PIC';
+        exportBtn.classList.remove('hidden');
+        exportBtn.classList.add('flex');
+        picNav.classList.remove('hidden');
+        operatorView.classList.add('hidden');
+        switchPicTab('dashboard');
+      } else {
+        roleBadge.textContent = 'Operator';
+        exportBtn.classList.add('hidden');
+        exportBtn.classList.remove('flex');
+        picNav.classList.add('hidden');
+        hideAllPicSections();
+        operatorView.classList.remove('hidden');
+        renderOperatorView();
+      }
+      showToast(`Masuk sebagai ${state.role === 'pic' ? 'PIC / Pengawas' : 'Operator / Supir'}.`, 'success');
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+      stopCamera();
+      state.role = null;
+      document.getElementById('pinInput').value = '';
+      document.getElementById('cgModal').classList.add('hidden');
+      document.getElementById('cameraModal').classList.add('hidden');
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    });
+
+    updateClocks();
+    setInterval(updateClocks, 1000);
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
